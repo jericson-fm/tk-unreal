@@ -293,7 +293,7 @@ class UnrealSessionCollector(HookBaseClass):
         for lvseq_asset in all_level_sequences:
             lvseq = unreal.load_asset(unreal_sg.object_path(lvseq_asset), unreal.LevelSequence)
             # Check shots
-            for track in lvseq.find_master_tracks_by_type(unreal.MovieSceneCinematicShotTrack):
+            for track in lvseq.find_tracks_by_type(unreal.MovieSceneCinematicShotTrack):
                 for section in track.get_sections():
                     # Not sure if you can have anything else than a MovieSceneSubSection
                     # in a MovieSceneCinematicShotTrack, but let's be cautious here.
