@@ -4,7 +4,6 @@
 
 import sgtk
 import unreal
-from tank_vendor import six
 
 import copy
 import datetime
@@ -196,7 +195,7 @@ class UnrealMoviePublishPlugin(HookBaseClass):
         # settings which are editable in the UI.
         render_presets_path = None
         if widget.unreal_render_presets_widget.currentIndex() > 0:  # First entry is "No Presets"
-            render_presets_path = six.ensure_str(widget.unreal_render_presets_widget.currentText())
+            render_presets_path = str(widget.unreal_render_presets_widget.currentText())
         storage_index = widget.storage_roots_widget.currentIndex()
         publish_folder = None
         if storage_index > 0:  # Something selected and not the first entry
