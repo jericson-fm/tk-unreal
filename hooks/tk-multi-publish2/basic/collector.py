@@ -134,6 +134,16 @@ class UnrealSessionCollector(HookBaseClass):
                 session_item.properties["work_template"] = work_template
                 self.logger.debug("Work template defined for Unreal collection.")
 
+        shot_template = self.parent.get_template_by_name("unreal.shot_sequence_asset")
+        if shot_template:
+            session_item.properties["shot_template"] = sgtk.TemplatePath(shot_template.definition, shot_template.keys, project_root)
+            self.logger.debug("Shot template defined for Unreal collection.")
+
+        shot_step_template = self.parent.get_template_by_name("unreal.shot_step_sequence_asset")
+        if shot_step_template:
+            session_item.properties["shot_step_template"] = sgtk.TemplatePath(shot_step_template.definition, shot_step_template.keys, project_root)
+            self.logger.debug("Shot step template defined for Unreal collection.")
+
         self.logger.info("Collected current Unreal session")
 
         return session_item
@@ -256,7 +266,9 @@ class UnrealSessionCollector(HookBaseClass):
                                               lists of :class:`SequenceEdit` as values.
         """
         unreal_sg = sgtk.platform.current_engine().unreal_sg_engine
-        level_sequence = unreal.load_asset(unreal_sg.object_path(asset))
+        level_sequence_path = unreal_sg.object_path(asset)
+
+        level_sequence = unreal.load_asset(level_sequence_path)
         for edits_path in self.get_all_paths_from_sequence(level_sequence, sequence_edits):
             # Reverse the path to have it from top master sequence to the shot.
             edits_path.reverse()
@@ -275,6 +287,53 @@ class UnrealSessionCollector(HookBaseClass):
             # Store the edits on the item so we can leverage them later when
             # publishing.
             item.properties["edits_path"] = edits_path
+
+            # Check if this level sequence is a shot or shot pipeline step
+            shot_template = parent_item.properties.get("shot_template")
+            shot_step_template = parent_item.properties.get("shot_step_template")
+            if shot_template or shot_step_template:
+                package = level_sequence_path.split(".")[0]
+                rel = package.replace("/Game/", "", 1)
+                disk_path = os.path.join(parent_item.properties["project_root"], "Content", *rel.split("/")) + ".uasset"
+
+                if shot_template and shot_template.validate(disk_path):
+                    fields = shot_template.get_fields(disk_path)
+                    shot = self.parent.shotgun.find_one(
+                        "Shot",
+                        [
+                            ["project", "is", self.parent.context.project],
+                            ["code", "is", fields["Shot"]],
+                            ["sg_sequence.Sequence.code", "is", fields["Sequence"]]
+                        ],
+                        ["code"],
+                    )
+                    if shot:
+                        item.context = self.parent.sgtk.context_from_entity_dictionary(shot)
+                elif shot_step_template and shot_step_template.validate(disk_path):
+                    fields = shot_step_template.get_fields(disk_path)
+                    shot = self.parent.shotgun.find_one(
+                        "Shot",
+                        [
+                            ["project", "is", self.parent.context.project],
+                            ["code", "is", fields["Shot"]],
+                            ["sg_sequence.Sequence.code", "is", fields["Sequence"]]
+                        ],
+                        ["code"],
+                    )
+                    if shot:
+                        tasks = self.parent.shotgun.find(
+                            "Task",
+                            [
+                                ["project", "is", self.parent.context.project],
+                                ["entity", "is", shot],
+                                ["step.Step.short_name", "is", fields["Step"]]
+                            ],
+                            ["content", "step", "step.Step.short_name", "entity", "task_assignees"],
+                        )
+                        if len(tasks) == 1:
+                            item.context = self.parent.sgtk.context_from_entity_dictionary(tasks[0])
+                        else:
+                            item.context = self.parent.sgtk.context_from_entity_dictionary(shot)
 
     def retrieve_sequence_edits(self):
         """
